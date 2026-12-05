@@ -137,3 +137,5 @@ Two ways, both small:
 ## License
 
 MIT for this project; see [LICENSE](LICENSE). speexdsp keeps its own BSD-style license ([COPYING](third_party/speexdsp-1.2.1/COPYING)).
+
+**If you distribute the built plugin** (`libasound_module_pcm_mpcrate.so`): it contains speexdsp, so include the text of [third_party/speexdsp-1.2.1/COPYING](third_party/speexdsp-1.2.1/COPYING) with it, for example in a licences file or the release notes. Also include this project's [LICENSE](LICENSE). The plugin links to alsa-lib (LGPL-2.1) only dynamically, so that adds no obligations.
