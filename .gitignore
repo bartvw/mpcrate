@@ -1,0 +1,5 @@
+# build outputs (aarch64 binaries, rebuilt by build.sh)
+out/
+
+# macOS
+.DS_Store

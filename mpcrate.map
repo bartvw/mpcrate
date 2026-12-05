@@ -1,0 +1,4 @@
+{
+  global: _snd_pcm_mpcrate_open; __snd_pcm_mpcrate_open_dlsym_pcm_001;
+  local: *;
+};
