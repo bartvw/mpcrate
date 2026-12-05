@@ -29,6 +29,12 @@ The MPC is reached over SSH on the USB network: `root@192.168.155.1` in develope
 - **BusyBox userland:** there's no `nice` (use `renice`), no `timeout`, no `head -N` (use `head -n N`), and `diff` prints unified output.
 - **Replacing the plugin `.so` while the app has it mapped:** copy it to a temporary name and `mv` it over the old file. Never `cp` over it directly: overwriting a mapped library can crash the app.
 
+## Boot persistence
+
+`device/autorun-wrapper.sh` becomes the card-root `autorun.sh`. Firmware 1.4 runs that file in Developer Mode without checking it. SampQOL's original is kept, unchanged, as `autorun-sampqol.sh`.
+
+`device/boot.sh` must never reboot, and any failure must leave the MPC as SampQOL or stock expects it. Run `tests/boot_test.sh` in `alpine:3.16.3` after every change. It needs the stock `alsa.conf` and SampQOL's root `autorun.sh` as reference files; these are not in the repo.
+
 ## Code notes
 
 - `cb_pointer`/`cb_transfer` run in the app's real-time audio thread. Avoid allocation, blocking and unthrottled logging there. Logging is rate-limited (`note_xrun`) or periodic (`stats_tick`).

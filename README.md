@@ -14,12 +14,12 @@ Tested on 2026-12-05 on firmware 1.4.0.8 (kernel 6.18.59-rt) with SampQOL and it
 | Gadget at 48 kHz only, Pixel host | **Crackles gone.** The Pixel streams at 48 kHz. 0 xruns, 0 dropped frames. |
 | Gadget at 44.1 kHz (plugin in pass-through) | Identical to stock: same period and buffer sizes, no xruns. |
 | Offline conversion test (in Docker) | Exact pitch, 97–115 dB SNR, no gaps (`test_engine`). |
+| Boot wrapper (`install-boot.sh`), real reboot | SampQOL started as usual with 48 kHz and the plugin in place. The setup added about 4 s to boot (`boot.log`). |
 | Long session, Pixel host | About 26 minutes of streaming over a 30-minute span: sounded fine throughout. App side averaged 44,099.9 frames/s (every 10-s interval between 44,094 and 44,109). 0 xruns, 0 drops, 0 short transfers. The input buffer stayed in the same 0–138 frame band from start to finish, so there was no drift creep: the app's pitch correction keeps working through the conversion. |
 
 The output direction (18 ch, MPC → host) was exercised with the Mac for about 2 minutes, with 0 xruns. The Pixel didn't record from the MPC, so that direction got no long run.
 
 **Not done yet:**
-- **Boot persistence.** Everything is runtime-only; a reboot returns the MPC to stock.
 - **A long run of the output direction**, with a host recording the MPC's outputs.
 - **CPU optimisation.** See [CPU](#cpu).
 
@@ -111,6 +111,25 @@ setsid sh mpcrate-test.sh revert  </dev/null >/dev/null 2>&1 &   # or reboot
 - **Watchdog:** it reverts everything if the app stays down for 20 seconds.
 - **Logs:** the plugin logs to `/run/mpcrate/mpcrate.log`, with statistics every 10 seconds. The test script copies the log to the SD card.
 
+## Make it permanent (firmware 1.4)
+
+In Developer Mode, firmware 1.4 runs the card-root `autorun.sh` after its prompt, without checking it. `device/install-boot.sh install` uses that:
+1. It renames SampQOL's root `autorun.sh` to `autorun-sampqol.sh`, with its content unchanged and hash-checked.
+2. It installs a small wrapper in its place.
+3. At every boot, the wrapper stops the stock app, sets the gadget to 48 kHz, wires in the plugin and then starts SampQOL as usual (`device/boot.sh`).
+4. If SampQOL doesn't come up, the wrapper undoes everything and starts the stock app.
+
+```sh
+cd /media/MPCSAMPLE/mpcrate      # with boot.sh, autorun-wrapper.sh, install-boot.sh and the .so here
+sh install-boot.sh install       # disable | enable | uninstall | status
+```
+
+- **Turn it off:** `disable` (or delete `mpcrate/enabled`) to boot without 48 kHz.
+- **Remove it:** `uninstall` puts SampQOL's original back.
+- **Stock:** removing the card always gives a stock boot.
+- **Boot log:** `mpcrate/boot.log` on the card.
+- **Offline test:** `tests/boot_test.sh` checks the boot logic with mocks, using BusyBox. See [docs/boot-persistence.md](docs/boot-persistence.md) for the options that were considered.
+
 ## Bringing it into SampQOL
 
 Two ways, both small:
@@ -133,6 +152,9 @@ Two ways, both small:
 | `mpcrate-probe.c` | Opens a PCM by name and reports which plugin handled it (used by `dryrun`) |
 | `mpcrate.map` | Linker version script: only the plugin entry points are exported |
 | `device/mpcrate-test.sh` | On-device test harness: `dryrun`, `bench`, `apply`, `apply48`, `status`, `revert` |
+| `device/autorun-wrapper.sh`, `boot.sh`, `install-boot.sh` | Boot persistence on firmware 1.4 (card-root wrapper) |
+| `tests/boot_test.sh` | Offline test of the boot scripts (BusyBox, mocks) |
+| `docs/boot-persistence.md` | Where a boot hook can live, and why this one |
 | `build.sh`, `build/Dockerfile` | Reproducible build |
 | `third_party/speexdsp-1.2.1/` | Resampler source only, unmodified; see its [PROVENANCE.md](third_party/speexdsp-1.2.1/PROVENANCE.md) |
 | `docs/findings-48k-experiment.md` | The first experiment: gadget at 48 kHz without conversion, and why the app skips |
