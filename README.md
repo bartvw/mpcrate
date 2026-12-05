@@ -14,10 +14,13 @@ Tested on 2026-12-05 on firmware 1.4.0.8 (kernel 6.18.59-rt) with SampQOL and it
 | Gadget at 48 kHz only, Pixel host | **Crackles gone.** The Pixel streams at 48 kHz. 0 xruns, 0 dropped frames. |
 | Gadget at 44.1 kHz (plugin in pass-through) | Identical to stock: same period and buffer sizes, no xruns. |
 | Offline conversion test (in Docker) | Exact pitch, 97–115 dB SNR, no gaps (`test_engine`). |
-| Long session (10+ minutes) | *In progress* |
+| Long session, Pixel host | About 26 minutes of streaming over a 30-minute span: sounded fine throughout. App side averaged 44,099.9 frames/s (every 10-s interval between 44,094 and 44,109). 0 xruns, 0 drops, 0 short transfers. The input buffer stayed in the same 0–138 frame band from start to finish, so there was no drift creep: the app's pitch correction keeps working through the conversion. |
+
+The output direction (18 ch, MPC → host) was exercised with the Mac for about 2 minutes, with 0 xruns. The Pixel didn't record from the MPC, so that direction got no long run.
 
 **Not done yet:**
 - **Boot persistence.** Everything is runtime-only; a reboot returns the MPC to stock.
+- **A long run of the output direction**, with a host recording the MPC's outputs.
 - **CPU optimisation.** See [CPU](#cpu).
 
 ## How it works
@@ -65,7 +68,7 @@ Every `hw:X` open now goes through the plugin:
 - **Resampler:** speexdsp's resampler, compiled in and statically prefixed. It runs with float processing and NEON on aarch64, at a fixed 160:147 ratio.
 - **Defaults:** quality 5 for audio coming in (2 channels) and 3 for audio going out (18 channels). They can be changed with `/run/mpcrate/quality`.
 - **What the app sees:** a small FIFO on each side. The "hardware pointer" the app sees is derived from the real device's position plus the FIFO level, converted to 44.1 kHz frames. That value never goes backwards.
-- **Clock drift:** the app's own drift correction, through the `Capture Pitch`/`Playback Pitch` controls, still sees fill levels that follow the real USB buffers, so it keeps working through the conversion. The long-session test is meant to confirm this.
+- **Clock drift:** the app's own drift correction, through the `Capture Pitch`/`Playback Pitch` controls, still sees fill levels that follow the real USB buffers, so it keeps working through the conversion. The 26-minute Pixel session confirmed this: the buffer level stayed in the same band throughout.
 - **Startup:** before starting the output, the plugin pads it with one period of silence, because an empty stream can't start (`EPIPE`).
 
 ### CPU
