@@ -14,6 +14,7 @@
 #   sh mpcrate-test.sh bench       # CPU cost of the resampler on this CPU (normal priority)
 #   setsid sh mpcrate-test.sh apply   </dev/null >/dev/null 2>&1 &   # plugin, gadget at 44.1k
 #   setsid sh mpcrate-test.sh apply48 </dev/null >/dev/null 2>&1 &   # plugin + gadget 48k only
+#   setsid sh mpcrate-test.sh stock48 </dev/null >/dev/null 2>&1 &   # same, with the STOCK app (no SampQOL)
 #   sh mpcrate-test.sh status
 #   setsid sh mpcrate-test.sh revert  </dev/null >/dev/null 2>&1 &   # or just reboot
 #   QUALITY="5 3" ... apply48      # resampler quality capture/playback (0-10, default 5 3)
@@ -118,14 +119,19 @@ full_revert() {
     start_app
 }
 
-watchdog() {
+start_stock() {
+    systemctl start ac50.service
+    log "stock app started (ac50.service, no SampQOL)"
+}
+
+watchdog() {   # $1 = revert function (default full_revert)
     down=0; t=0
     while [ $t -lt 180 ]; do
         sleep 2; t=$((t+2))
         if app_pid >/dev/null; then down=0; else down=$((down+2)); fi
         if [ $down -ge 20 ]; then
-            log "WATCHDOG: app not running for 20 s -> full revert"
-            full_revert; exit 1
+            log "WATCHDOG: app not running for 20 s -> revert"
+            copy_logs; ${1:-full_revert}; exit 1
         fi
     done
     log "watchdog done, app pid $(app_pid)"
@@ -173,6 +179,29 @@ apply|apply48)
     log "after launch: rates c=$(cat $FN/c_srate) p=$(cat $FN/p_srate), chmask=$(cat $FN/p_chmask)"
     watchdog
     ;;
+stock48)
+    # The STOCK app (no SampQOL) with the gadget at 48 kHz and the plugin.
+    # Undo: reboot (the boot wrapper or SampQOL take over again as usual).
+    log "=== stock48"
+    stop_app                     # stops SampQOL's qol-run and the app
+    unmount_conf
+    prepare_run
+    sh "$USB16" off >> "$L" 2>&1 # SampQOL's own script: back to the stock gadget (2 outputs)
+    log "stock gadget: chmask=$(cat $FN/p_chmask)"
+    rebind_with 48000
+    rc=$?
+    if [ $rc != 0 ]; then
+        log "rate change failed (rc=$rc): restoring"
+        restore_rates; start_stock; exit 1
+    fi
+    mount --bind $RUN/alsa.conf $CONF || { log "bind mount failed"; restore_rates; start_stock; exit 1; }
+    start_stock
+    sleep 10
+    p=$(app_pid)
+    log "after launch: rates c=$(cat $FN/c_srate) p=$(cat $FN/p_srate), chmask=$(cat $FN/p_chmask), app $p, preload: $(tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -c LD_PRELOAD)"
+    stock_revert() { unmount_conf; restore_rates; start_stock; }
+    watchdog stock_revert
+    ;;
 status)
     mounted && echo "bind mount: ACTIVE" || echo "bind mount: none (stock)"
     echo "gadget rates: c=$(cat $FN/c_srate) p=$(cat $FN/p_srate)"
@@ -186,5 +215,5 @@ revert)
     log "=== revert"
     full_revert
     ;;
-*) sed -n '2,24p' "$0"; exit 1 ;;
+*) sed -n '2,25p' "$0"; exit 1 ;;
 esac
